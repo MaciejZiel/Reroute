@@ -6,9 +6,9 @@ import math
 import pytest
 
 np = pytest.importorskip(
-    "numpy", reason="training libraries are installed out of tree (see README)"
+    "numpy", reason="needs the ml extra: uv sync --extra ml"
 )
-pytest.importorskip("lightgbm", reason="training libraries are installed out of tree (see README)")
+pytest.importorskip("lightgbm", reason="needs the ml extra: uv sync --extra ml")
 
 from app.ml.model import DelayModel, ModelPredictor  # noqa: E402
 from ml import baselines, dataset, evaluate, report, train  # noqa: E402

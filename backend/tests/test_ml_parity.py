@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-pytest.importorskip("numpy", reason="training libraries are installed out of tree (see README)")
+pytest.importorskip("numpy", reason="needs the ml extra: uv sync --extra ml")
 
 from app.collector import store  # noqa: E402
 from app.collector.derive import PollResult  # noqa: E402

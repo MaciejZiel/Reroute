@@ -1,4 +1,4 @@
-"""The training CLI explains itself when the out-of-tree libraries are missing."""
+"""The training CLI explains itself when the training libraries are missing."""
 
 import pytest
 
@@ -14,8 +14,7 @@ def test_a_missing_training_library_is_explained_not_a_traceback(
     assert exit_info.value.code == 2
     message = capsys.readouterr().err
     assert "no_such_training_library missing" in message
-    assert "pip install numpy scipy lightgbm" in message
-    assert "Company Management approval" in message
+    assert "uv sync --extra dev --extra ml" in message
     assert MISSING_LIBRARIES.split("{")[0] in message
 
 

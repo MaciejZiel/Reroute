@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-REASON = "training libraries are installed out of tree (see README)"
+REASON = "needs the ml extra: uv sync --extra ml"
 np = pytest.importorskip("numpy", reason=REASON)
 lgb = pytest.importorskip("lightgbm", reason=REASON)
 

@@ -10,20 +10,18 @@ from pathlib import Path
 from app.ml.featurize import MAX_ORIGIN_AGE_S, MAX_VEHICLE_AGE_S
 
 MISSING_LIBRARIES = """\
-The training code needs numpy, scipy and lightgbm, which are not installed ({missing} missing).
+The training code needs numpy and lightgbm, which are not installed ({missing} missing).
 
-They are deliberately not project dependencies: the numpy and scipy wheels bundle LGPL/GPL
-runtime libraries, so training is done on the maintainer's machine and adding them to the
-project needs Company Management approval. Install them yourself, outside the project:
+They are in the optional `ml` extra. From backend/:
 
-    pip install numpy scipy lightgbm
+    uv sync --extra dev --extra ml
 
 The server never needs them (the model is evaluated by pure Python in app/ml/ensemble.py).
 """
 
 
 def require_libraries(*names: str) -> None:
-    """Exit with an explanation, not a traceback, when an out-of-tree library is missing."""
+    """Exit with an explanation, not a traceback, when a training library is missing."""
     import importlib.util
 
     missing = [name for name in names if importlib.util.find_spec(name) is None]
@@ -295,7 +293,7 @@ def main() -> int:
         if args.out:
             args.out.write_text(text, encoding="utf-8")
         return 0
-    require_libraries("numpy", "scipy", "lightgbm")
+    require_libraries("numpy", "lightgbm")
     import numpy as np
 
     np.seterr(all="raise", under="ignore")
