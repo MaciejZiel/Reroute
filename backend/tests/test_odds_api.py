@@ -96,3 +96,28 @@ def test_a_refresh_is_recorded_and_not_repeated_the_same_night(pg_engine: Engine
     refresher.thread.join(timeout=60)
     assert refresher.refreshed_at() > datetime.now(UTC) - timedelta(minutes=1)
     assert not refresher.tick(datetime.now(UTC))
+
+
+def test_public_holidays_count_as_sundays(pg_engine: Engine) -> None:
+    from sqlalchemy import text
+
+    days = {
+        "2026-11-10": "weekday",  # Tuesday
+        "2026-11-11": "sunday",  # Independence Day, a Wednesday
+        "2026-11-14": "saturday",
+        "2026-04-06": "sunday",  # Easter Monday 2026
+        "2026-06-04": "sunday",  # Corpus Christi 2026 (Easter + 60 days)
+        "2027-03-29": "sunday",  # Easter Monday 2027
+        "2027-05-27": "sunday",  # Corpus Christi 2027
+        "2027-05-28": "weekday",
+        "2026-12-24": "sunday",  # a public holiday since 2025
+        "2024-12-24": "weekday",  # not yet one
+    }
+    with pg_engine.connect() as connection:
+        got = {
+            day: connection.execute(
+                text("SELECT service_day_type(CAST(:day AS date))"), {"day": day}
+            ).scalar()
+            for day in days
+        }
+    assert got == days

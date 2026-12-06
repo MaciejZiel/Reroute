@@ -1,9 +1,10 @@
 """How a line usually runs at a stop, from the recorded arrivals: the "chance of a delay" view.
 
 Plain counting, no model: for one line at one platform, on one kind of day at one hour, what
-share of the recorded arrivals of the last 28 days were more than 3 or 5 minutes late. The
-counting is a materialized view (migration 0005) refreshed once a night in a background thread
-of the collector, so a request reads a few hundred precomputed rows.
+share of the recorded arrivals of the last 28 days were more than 3 or 5 minutes late. Public
+holidays count as Sundays. The counting is a materialized view (migrations 0005 and 0006)
+refreshed once a night in a background thread of the collector, so a request reads a few
+hundred precomputed rows.
 """
 
 from __future__ import annotations
