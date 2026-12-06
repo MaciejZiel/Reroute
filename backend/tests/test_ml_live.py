@@ -237,9 +237,7 @@ def test_the_model_stays_silent_beyond_the_stops_it_was_trained_for(model_file: 
 
     def row(stops_ahead: float) -> FeatureRow:
         inputs = {**base, "stops_ahead": stops_ahead, "sched_run_s": 60 * stops_ahead}
-        return FeatureRow(
-            "t", "9", "s", 3, datetime.now(UTC), 0, 100, None, None, 12, 1, None, 0, inputs
-        )
+        return FeatureRow("t", "9", "s", 3, datetime.now(UTC), 0, 100, inputs)
 
     near, far = predictor.predict([row(12), row(13)])
 
@@ -363,12 +361,6 @@ def _row_for(model_file: str, **changes):
         scheduled_at=datetime.now(UTC),
         stops_remaining=0,
         current_delay_s=120,
-        delay_trend_s_per_min=None,
-        previous_stop_delay_s=None,
-        hour_local=12,
-        weekday=1,
-        route_mean_delay_s=None,
-        active_alerts=0,
         model_inputs=inputs,
     )
     return FeatureRow(**{**fields, **changes})

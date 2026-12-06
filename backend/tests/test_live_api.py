@@ -441,7 +441,7 @@ def test_baseline_predictor_persists_the_current_delay() -> None:
     from app.features import FeatureRow
 
     def row(delay: int | None) -> FeatureRow:
-        return FeatureRow("t", "9", "s", 3, datetime.now(UTC), 0, delay, None, None, 12, 1, None, 0)
+        return FeatureRow("t", "9", "s", 3, datetime.now(UTC), 0, delay)
 
     one, two = predict.BaselinePredictor().predict([row(95), row(None)])
 

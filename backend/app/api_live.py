@@ -409,12 +409,9 @@ def vehicle_detail(vehicle_id: str, db: DbSession, lang: Lang = "en") -> Vehicle
                 Target(
                     trip_id=trip.trip_id,
                     line=vehicle.line,
-                    route_id=trip.route_id,
                     stop_id=stop.stop_id,
                     stop_seq=stop.position + 1,
                     scheduled_at=stop.scheduled_at,
-                    service_date=trip.service_date,
-                    vehicle_id=vehicle.vehicle_id,
                     current_delay_s=vehicle.delay_s if vehicle.has_delay else None,
                     next_stop_seq=vehicle.next_stop_seq,
                     vehicle_age_s=(now - vehicle.observed_at).total_seconds(),
@@ -425,7 +422,6 @@ def vehicle_detail(vehicle_id: str, db: DbSession, lang: Lang = "en") -> Vehicle
                 db,
                 targets,
                 now,
-                with_history=predictor.kind != "baseline",
                 with_model_inputs=predictor.kind == "model",
             )
             for stop, prediction in zip(
@@ -525,21 +521,16 @@ def predictions(
             Target(
                 trip_id=trip.trip_id,
                 line=route.short_name if route else trip.route_id,
-                route_id=trip.route_id,
                 stop_id=stop.stop_id,
                 stop_seq=stop.position + 1,
                 scheduled_at=stop.scheduled_at,
-                service_date=trip.service_date,
-                vehicle_id=vehicles.vehicle_id if vehicles else None,
                 current_delay_s=vehicles.delay_s if vehicles and vehicles.has_delay else None,
                 next_stop_seq=vehicles.next_stop_seq if vehicles else None,
                 vehicle_age_s=(now - vehicles.observed_at).total_seconds() if vehicles else None,
             )
             for stop in stops
         ]
-        rows = live_feature_rows(
-            db, targets, now, with_history=True, with_model_inputs=predictor.kind == "model"
-        )
+        rows = live_feature_rows(db, targets, now, with_model_inputs=predictor.kind == "model")
         for stop, prediction in zip(
             stops, predictor.predict(rows, explain=True, lang=lang), strict=True
         ):
