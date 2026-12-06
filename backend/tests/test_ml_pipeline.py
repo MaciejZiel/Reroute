@@ -5,9 +5,7 @@ import math
 
 import pytest
 
-np = pytest.importorskip(
-    "numpy", reason="needs the ml extra: uv sync --extra ml"
-)
+np = pytest.importorskip("numpy", reason="needs the ml extra: uv sync --extra ml")
 pytest.importorskip("lightgbm", reason="needs the ml extra: uv sync --extra ml")
 
 from app.ml.model import DelayModel, ModelPredictor  # noqa: E402

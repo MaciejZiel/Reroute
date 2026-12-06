@@ -4,13 +4,10 @@ on the training fold only."""
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime
 
 import numpy as np
 
 from app.ml.featurize import FEATURE_NAMES
-from app.predict import BaselinePredictor
-from app.timeutil import TIMEZONE
 
 from .dataset import Samples
 
@@ -24,30 +21,9 @@ def scheduled(samples: Samples) -> np.ndarray:
 
 
 def persistence(samples: Samples) -> np.ndarray:
-    """The shipped ``BaselinePredictor``: the delay a vehicle has now is the delay it will have."""
-    from app.features import FeatureRow
-
-    when = datetime.fromtimestamp(0, TIMEZONE)
-    predictor = BaselinePredictor()
-    rows = [
-        FeatureRow(
-            trip_id="",
-            line="",
-            stop_id="",
-            stop_seq=0,
-            scheduled_at=when,
-            stops_remaining=0,
-            current_delay_s=int(delay),
-            delay_trend_s_per_min=None,
-            previous_stop_delay_s=None,
-            hour_local=0,
-            weekday=0,
-            route_mean_delay_s=None,
-            active_alerts=0,
-        )
-        for delay in samples.base_delay
-    ]
-    return np.array([p.predicted_delay_s for p in predictor.predict(rows)], dtype=float)
+    """The shipped ``BaselinePredictor``: the delay a vehicle has now is the delay it will have
+    (whole seconds, as the server reports it)."""
+    return np.trunc(samples.base_delay)
 
 
 class HistoricalMedian:

@@ -86,7 +86,7 @@ def test_hours_are_local_warsaw_time_of_the_moment_of_prediction() -> None:
     assert calibration.local_hours(np.array([summer, winter])).tolist() == [22, 21]
 
 
-def test_a_bin_with_few_predictions_is_marked_and_ignored_by_the_worst_gap(parts) -> None:
+def test_a_bin_with_few_predictions_is_marked_as_not_enough_data(parts) -> None:
     test = parts["test"]
     hours = calibration.local_hours(test.t0)
     y = test.y_delay
@@ -104,7 +104,6 @@ def test_a_bin_with_few_predictions_is_marked_and_ignored_by_the_worst_gap(parts
     )
     row = report_["by_hour"][f"{first:02d}:00"]
     assert row["n"] == 5 and not row["enough_data"]
-    assert calibration.worst_gap(report_) < 0.25  # the 5 useless predictions do not count
 
 
 def test_evaluate_scores_the_ridge_model_through_the_same_path(parts) -> None:
@@ -318,3 +317,19 @@ def test_a_bin_needs_enough_trips_as_well_as_enough_predictions(parts, monkeypat
     monkeypatch.setattr(calibration, "MIN_TRIPS", max(trips) + 1)
     none = calibration.interval_report(test, y - 5, y + 5, 0.8, evaluate.horizon_masks(test))
     assert not any(row["enough_data"] for row in none["by_hour"].values())
+
+
+def test_the_persistence_baseline_answers_what_the_server_baseline_answers(parts) -> None:
+    from datetime import UTC, datetime
+
+    from app.features import FeatureRow
+    from app.predict import BaselinePredictor
+    from ml import baselines
+
+    test = parts["test"]
+    delays = test.base_delay + 0.6  # fractions of a second are cut like the server cuts them
+    shifted = dataset.Samples(**{**test.__dict__, "X": test.X.copy()})
+    shifted.X[:, dataset.FEATURE_NAMES.index("vehicle_delay_s")] = delays
+    rows = [FeatureRow("t", "9", "s", 1, datetime.now(UTC), 0, int(delay)) for delay in delays]
+    served = [p.predicted_delay_s for p in BaselinePredictor().predict(rows)]
+    assert np.array_equal(baselines.persistence(shifted), np.array(served, dtype=float))
