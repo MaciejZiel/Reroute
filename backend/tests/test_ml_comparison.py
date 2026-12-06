@@ -333,3 +333,38 @@ def test_the_persistence_baseline_answers_what_the_server_baseline_answers(parts
     rows = [FeatureRow("t", "9", "s", 1, datetime.now(UTC), 0, int(delay)) for delay in delays]
     served = [p.predicted_delay_s for p in BaselinePredictor().predict(rows)]
     assert np.array_equal(baselines.persistence(shifted), np.array(served, dtype=float))
+
+
+def _perfect_median(miss_every: int | None):
+    """The arrival itself as the median; the interval misses one arrival in ``miss_every``."""
+
+    def predict(samples: dataset.Samples):
+        y = samples.y_delay
+        lower, upper = y - 30, y + 30
+        if miss_every:
+            lower = lower.copy()
+            lower[::miss_every] = y[::miss_every] + 1
+        return y, lower, upper
+
+    return predict
+
+
+def test_a_model_is_promoted_only_if_its_interval_holds_on_the_calibration_fold(parts) -> None:
+    def run(miss_every: int | None) -> dict:
+        return evaluate.evaluate_predictions(
+            _perfect_median(miss_every),
+            0.0,
+            parts["train"],
+            parts["calibration"],
+            parts["test"],
+            0.8,
+        )
+
+    calibrated = run(5)  # holds 80% of the arrivals
+    assert calibrated["gain_vs_best_baseline"].value > 0.5
+    assert calibrated["promoted"] is True
+    too_wide = run(None)  # holds all of them: the promised 80% means nothing
+    assert too_wide["promoted"] is False
+    too_narrow = run(2)  # holds half
+    assert too_narrow["promoted"] is False
+    assert "within 3 percentage points" in too_narrow["rule"]
