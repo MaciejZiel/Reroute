@@ -84,6 +84,7 @@ def _auto_predictor() -> Predictor:
     future data; otherwise the baseline. Retraining replaces the file; nothing else changes."""
     path = Path(os.getenv("DELAY_MODEL_FILE") or DEFAULT_MODEL_FILE)
     if not path.is_file():
+        log.warning("no delay model at %s; serving the baseline (the current delay persists)", path)
         return BaselinePredictor()
     try:
         predictor = load_model_predictor(path)
