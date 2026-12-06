@@ -1,5 +1,6 @@
 """FastAPI application entry point."""
 
+import logging
 import os
 from contextlib import asynccontextmanager
 
@@ -15,6 +16,8 @@ from .database import AdminSession, admin_engine, wait_for_database
 from .demo_data import seed_demo_network
 from .migrate import migrate
 from .model_card import router as model_router
+
+log = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -48,12 +51,31 @@ app.include_router(live_router)
 app.include_router(model_router)
 
 
+# Statement timeout, lock wait, deadlock, serialisation failure, no free connection slot: the
+# database is up but this request lost a race, so asking again in a few seconds should work.
+BUSY_SQLSTATES = {"57014", "55P03", "40P01", "40001", "53300"}
+BUSY = {"detail": "The database is busy, try again in a few seconds."}
+
+
 @app.exception_handler(PoolTimeoutError)
+def pool_exhausted(request: Request, error: Exception) -> JSONResponse:
+    log.warning("%s %s: no free database connection: %s", request.method, request.url.path, error)
+    return JSONResponse(BUSY, status_code=503, headers={"Retry-After": "5"})
+
+
 @app.exception_handler(OperationalError)
-def database_busy(_: Request, error: Exception) -> JSONResponse:
-    """A cancelled slow statement or an exhausted pool is "busy, retry", not a server fault."""
+def database_error(request: Request, error: Exception) -> JSONResponse:
+    """A cancelled or blocked statement is "busy, retry"; a database that cannot be reached is
+    reported as unavailable and logged with its traceback, since it will not fix itself."""
+    orig = getattr(error, "orig", None)
+    sqlstate = getattr(orig, "sqlstate", None)
+    where = f"{request.method} {request.url.path}"
+    if sqlstate in BUSY_SQLSTATES:
+        log.warning("%s: database busy (SQLSTATE %s): %s", where, sqlstate, orig)
+        return JSONResponse(BUSY, status_code=503, headers={"Retry-After": "5"})
+    log.error("%s: database unavailable (SQLSTATE %s)", where, sqlstate, exc_info=error)
     return JSONResponse(
-        {"detail": "The database is busy, try again in a few seconds."},
+        {"detail": "The database is unavailable right now."},
         status_code=503,
-        headers={"Retry-After": "5"},
+        headers={"Retry-After": "30"},
     )

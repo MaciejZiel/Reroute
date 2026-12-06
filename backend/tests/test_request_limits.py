@@ -1,5 +1,6 @@
 """A request never waits for long: fallback fetch lock, statement timeout, pool timeout."""
 
+import logging
 import threading
 import time
 from datetime import UTC, datetime
@@ -8,7 +9,7 @@ import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 
@@ -98,3 +99,41 @@ def test_database_trouble_is_a_503_not_a_500() -> None:
     response = TestClient(app, raise_server_exceptions=False).get("/_test/pool")
     assert response.status_code == 503
     assert response.headers["retry-after"] == "5"
+
+
+def _raising(path: str, error: Exception) -> TestClient:
+    router = APIRouter()
+
+    @router.get(path)
+    def fail() -> None:
+        raise error
+
+    app.include_router(router)
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def test_a_cancelled_statement_is_busy_and_logged(caplog: pytest.LogCaptureFixture) -> None:
+    import psycopg.errors
+
+    cancelled = OperationalError("SELECT 1", {}, psycopg.errors.QueryCanceled("statement timeout"))
+    with caplog.at_level(logging.WARNING, logger="app.main"):
+        response = _raising("/_test/cancelled", cancelled).get("/_test/cancelled")
+
+    assert response.status_code == 503 and response.headers["retry-after"] == "5"
+    assert "busy" in response.json()["detail"]
+    (record,) = [r for r in caplog.records if r.name == "app.main"]
+    assert record.levelno == logging.WARNING and "57014" in record.getMessage()
+
+
+def test_an_unreachable_database_is_unavailable_not_busy(caplog: pytest.LogCaptureFixture) -> None:
+    import psycopg
+
+    down = OperationalError("connect", {}, psycopg.OperationalError("connection refused"))
+    with caplog.at_level(logging.WARNING, logger="app.main"):
+        response = _raising("/_test/down", down).get("/_test/down")
+
+    assert response.status_code == 503
+    assert "busy" not in response.json()["detail"]
+    assert "unavailable" in response.json()["detail"]
+    (record,) = [r for r in caplog.records if r.name == "app.main"]
+    assert record.levelno == logging.ERROR and record.exc_info is not None
