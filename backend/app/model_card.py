@@ -71,23 +71,28 @@ def _data_limit(card: dict) -> str | None:
     if missing:
         names = ", ".join(_day(d) for d in missing)
         text += f"; {names} {'is' if len(missing) == 1 else 'are'} missing"
-    train = _days_in(dates, folds["train"])
+    unseen = "Winter, school holidays and snow were never recorded."
+    try:
+        train = _days_in(dates, folds["train"])
+        test_from, test_to = _local(folds["test"]["from"]), _local(folds["test"]["to"])
+    except (KeyError, ValueError):  # a card from before the folds carried timestamps
+        train = []
+    if not train:
+        return f"{text}. {unseen}"
     text += f". The model was trained on {_day(train[0])} to {_day(train[-1])} ({_kinds(train)})"
     if "early_stop" in folds:
         try:
             early = _days_in(dates, folds["early_stop"])
-        except ValueError:  # a card from before the folds carried timestamps
+        except (KeyError, ValueError):
             early = []
         if early:
             text += f", used {', '.join(_day(d) for d in early)} for early stopping"
-    test_from, test_to = _local(folds["test"]["from"]), _local(folds["test"]["to"])
     hours = round((test_to - test_from).total_seconds() / 3600)
-    text += (
-        f" and was tested on the {hours} hours from {_day(test_from.date())} "
+    return (
+        f"{text} and was tested on the {hours} hours from {_day(test_from.date())} "
         f"{test_from:%H:%M} to {_day(test_to.date())} {test_to:%H:%M}, which it never saw. "
-        "Winter, school holidays and snow were never recorded."
+        f"{unseen}"
     )
-    return text
 
 
 def _rounds_limit(card: dict) -> str | None:

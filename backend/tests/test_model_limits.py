@@ -58,3 +58,19 @@ def test_the_range_limit_uses_the_served_number_of_stops() -> None:
 def test_a_sparse_card_still_gets_the_limits_that_do_not_depend_on_it() -> None:
     limits = card_limits({}, max_stops_ahead=None)
     assert len(limits) == 2 and "interpolated" in limits[0]
+
+
+def test_a_card_whose_folds_cannot_be_read_still_names_the_recorded_days() -> None:
+    old = _report()
+    old["folds"]["test"]["from"] = "a"  # cards from before the folds carried timestamps
+    outside = _report()
+    outside["folds"]["train"] = {
+        "samples": 1,
+        "from": "2026-12-01T00:00:00Z",
+        "to": "2026-12-02T00:00:00Z",
+    }
+
+    for card in (old, outside):
+        data, *_ = card_limits(card, max_stops_ahead=12)
+        assert "11 service days from 26 October to 6 November 2026" in data
+        assert "trained on" not in data
