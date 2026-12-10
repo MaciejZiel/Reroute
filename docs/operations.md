@@ -35,7 +35,7 @@ Replay archived snapshots (`<dir>/<YYYY-MM-DD>/v_<HHMMSS>.pb.gz`, UTC); repeated
 docker compose run --rm -v ~/reroute-data/raw:/raw collector python -m app.collector backfill --raw-dir /raw
 ```
 
-Export training rows for another model: `python -m app.features export --from 2026-10-13 --to 2026-10-20 --out rows.jsonl`. The delay model itself is trained from the arrival table directly (see the [model card](model-card.md)); `PREDICTOR=package.module:ClassName` plugs in any other predictor (see `backend/app/predict.py`).
+The delay model is trained from the arrival table directly (see the [model card](model-card.md)). `PREDICTOR=package.module:ClassName` plugs in another predictor; it receives the `FeatureRow`s described in [design.md](design.md#5-ml-seam).
 
 ## Migrations
 
