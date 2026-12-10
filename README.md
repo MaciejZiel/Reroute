@@ -41,7 +41,7 @@ I recorded 11 service days, 26 October to 6 November 2026: 7.1 million stop arri
 | the current delay persists, scaled on the calibration window (best baseline) | 67.7 s |
 | the current delay persists (what the server falls back to) | 69.6 s |
 
-The model's error is 11.9% lower than the best baseline's (bootstrap interval 11.6% to 12.3%, resampling clusters of one line and 15 minutes) and 14.3% lower than plain persistence. Its 80% range held 79.6% of the time, but only about 77% in the rush hours. The server serves the model by default only if it beats the best baseline by at least 5% with the whole interval above zero; this one passed.
+The model's error is 11.9% lower than the best baseline's (bootstrap interval 11.6% to 12.3%, resampling clusters of one line and 15 minutes) and 14.3% lower than plain persistence. Its 80% range held 79.6% of the time, but only about 77% in the rush hours. The server serves a model by default only if it beats the best baseline by at least 5% with the whole bootstrap interval above zero, and its 80% range holds within 3 points of 80% on the test window; this one passed.
 
 What these numbers do not show:
 
