@@ -28,8 +28,9 @@ HORIZONS = (
     (600, 1e9, "10 min or more"),
 )
 MIN_RELATIVE_GAIN = 0.05  # fixed before looking at held-out results
-# The interval must hold its nominal share of the calibration fold to within this (added after the
-# 2026-11-06 model was trained; that model's 80.6% passes it).
+# The interval must hold its nominal share of the test fold to within this (added after the
+# 2026-11-06 model was trained; that model's 79.6% passes it). Not the calibration fold: the
+# conformal shift is fitted there, so coverage on it is at least nominal by construction.
 MAX_COVERAGE_GAP = 0.03
 RUN = FEATURE_NAMES.index("sched_run_s")
 
@@ -130,7 +131,8 @@ def evaluate_predictions(
     tuned = calibration.interval_report(
         calibration_fold, *predict(calibration_fold)[1:], nominal, horizon_masks(calibration_fold)
     )
-    holds = bool(tuned["n"]) and abs(tuned["coverage"].value - nominal) <= MAX_COVERAGE_GAP
+    held_out = calibration.interval_report(test, lower, upper, nominal, horizon_masks(test))
+    holds = bool(held_out["n"]) and abs(held_out["coverage"].value - nominal) <= MAX_COVERAGE_GAP
     promoted = gain.value >= MIN_RELATIVE_GAIN and gain.low > 0 and holds
     return {
         "scores": scores,
@@ -145,9 +147,7 @@ def evaluate_predictions(
             "naive_mean_width_s": float((n_high - n_low).mean()),
             "conformal_shift_s": shift_s,
         },
-        "calibration": calibration.interval_report(
-            test, lower, upper, nominal, horizon_masks(test)
-        ),
+        "calibration": held_out,
         "calibration_window": tuned,
         "gain_vs_ridge": ridge_gain,
         "promoted": bool(promoted),
@@ -155,7 +155,6 @@ def evaluate_predictions(
             f"serve the model by default only if its MAE is at least {MIN_RELATIVE_GAIN:.0%} "
             "below the best baseline's on the test fold, the 95% cluster-bootstrap interval of "
             f"that gain stays above zero and its {nominal:.0%} interval holds within "
-            f"{MAX_COVERAGE_GAP * 100:.0f} percentage points of {nominal:.0%} on the calibration "
-            "fold"
+            f"{MAX_COVERAGE_GAP * 100:.0f} percentage points of {nominal:.0%} on the test fold"
         ),
     }

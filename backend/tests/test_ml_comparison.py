@@ -349,7 +349,7 @@ def _perfect_median(miss_every: int | None):
     return predict
 
 
-def test_a_model_is_promoted_only_if_its_interval_holds_on_the_calibration_fold(parts) -> None:
+def test_a_model_is_promoted_only_if_its_interval_holds_on_the_test_fold(parts) -> None:
     def run(miss_every: int | None) -> dict:
         return evaluate.evaluate_predictions(
             _perfect_median(miss_every),
@@ -368,3 +368,18 @@ def test_a_model_is_promoted_only_if_its_interval_holds_on_the_calibration_fold(
     too_narrow = run(2)  # holds half
     assert too_narrow["promoted"] is False
     assert "within 3 percentage points" in too_narrow["rule"]
+
+
+def test_the_interval_is_judged_on_the_test_fold_not_where_it_was_calibrated(parts) -> None:
+    # Right on the calibration fold (where the conformal shift makes it right), too narrow on
+    # the test fold: the model must not be promoted.
+    holds, misses_half = _perfect_median(5), _perfect_median(2)
+
+    def predict(samples: dataset.Samples):
+        return (misses_half if samples is parts["test"] else holds)(samples)
+
+    report = evaluate.evaluate_predictions(
+        predict, 0.0, parts["train"], parts["calibration"], parts["test"], 0.8
+    )
+    assert abs(report["calibration_window"]["coverage"].value - 0.8) < 0.03
+    assert report["promoted"] is False
