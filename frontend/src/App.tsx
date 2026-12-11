@@ -10,7 +10,7 @@ import Crumbs from "./Crumbs";
 import { nearestStations, type NearbyStop } from "./nearby";
 import { fetchDepartures, fetchLine, fetchLineVehicles, fetchNetwork, fetchVehicle, fetchVehicles } from "./api";
 import { geometryBounds } from "./format";
-import { translate, type TranslationKey } from "./i18n";
+import { initialLanguage, translate, type TranslationKey } from "./i18n";
 import { usePolled } from "./usePolled";
 import { loadRecentStops, saveRecentStops, withRecentStop, type RecentStop } from "./recentStops";
 import { applyPageTheme, hasStoredTheme, initialTheme, saveTheme, type Theme } from "./theme";
@@ -34,7 +34,7 @@ type Sheet = "peek" | "half" | "full";
 const SHEETS: Sheet[] = ["peek", "half", "full"];
 
 export default function App() {
-  const [language, setLanguage] = useState<Language>(() => localStorage.getItem("reroute-language") === "en" ? "en" : "pl");
+  const [language, setLanguage] = useState<Language>(() => initialLanguage(localStorage.getItem("reroute-language"), navigator.languages ?? [navigator.language]));
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [focus, setFocus] = useState<Focus>(NO_FOCUS);
   const [recentStops, setRecentStops] = useState<RecentStop[]>(loadRecentStops);
