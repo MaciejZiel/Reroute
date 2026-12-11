@@ -407,3 +407,9 @@ export function countText(count: number, base: "platform" | "activeLine" | "idle
   const form = rule === "one" ? "One" : rule === "few" ? "Few" : "Many";
   return `${count} ${translate(language, `${base}${form}` as TranslationKey)}`;
 }
+
+/** A stored choice wins; otherwise Polish for Polish browsers and English for everyone else. */
+export function initialLanguage(stored: string | null, browserLanguages: readonly string[]): Language {
+  if (stored === "pl" || stored === "en") return stored;
+  return browserLanguages.some((tag) => tag.toLowerCase().startsWith("pl")) ? "pl" : "en";
+}
