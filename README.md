@@ -17,6 +17,10 @@ Reroute is a live map of Warsaw's trams and buses for one question: is my tram o
 
 Warsaw's realtime feed publishes vehicle positions, but no delays and no arrival predictions. Reroute works out each vehicle's delay from its position against the timetable, records every stop it passes, and trains a small model on those records that predicts the delay at the next 1 to 12 stops, with an 80% range and a one-line reason.
 
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Reroute: search a stop, see live departures with delays, open a line and watch its vehicles on the map" width="860">
+</p>
+
 ## How it works
 
 - A collector polls the GTFS-Realtime feed every 20 s, projects each vehicle onto its trip's stops and stores the observations and the derived stop arrivals in PostgreSQL with PostGIS (about 220 MB of arrivals a day, kept 90 days).
