@@ -4,17 +4,36 @@ import type { DayType, OddsCell, OddsLine } from "./types";
 export const MIN_ARRIVALS = 8;
 export const DAY_TYPES: DayType[] = ["weekday", "saturday", "sunday"];
 
-function warsawParts(moment: Date): { weekday: string; hour: number } {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(moment);
-  const weekday = parts.find((part) => part.type === "weekday")?.value ?? "Mon";
-  const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
-  return { weekday, hour };
+function warsawParts(moment: Date): { year: number; month: number; day: number; weekday: string; hour: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Warsaw", year: "numeric", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(moment);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "0";
+  return { year: Number(part("year")), month: Number(part("month")), day: Number(part("day")), weekday: part("weekday"), hour: Number(part("hour")) };
+}
+
+/** Easter Sunday as [month, day] (anonymous Gregorian algorithm), as in migration 0006. */
+function easter(year: number): [number, number] {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return [Math.floor(n / 31), (n % 31) + 1];
+}
+
+const FIXED_HOLIDAYS = new Set(["1-1", "1-6", "5-1", "5-3", "8-15", "11-1", "11-11", "12-25", "12-26"]);
+
+/** Polish public holidays, which the counts file with the Sundays (ZTM runs its Sunday timetable). */
+export function isPublicHoliday(year: number, month: number, day: number): boolean {
+  if (FIXED_HOLIDAYS.has(`${month}-${day}`) || (month === 12 && day === 24 && year >= 2025)) return true;
+  const [em, ed] = easter(year);
+  const sinceEaster = Math.round((Date.UTC(year, month - 1, day) - Date.UTC(year, em - 1, ed)) / 86_400_000);
+  return sinceEaster === 1 || sinceEaster === 60;
 }
 
 /** The kind of day and the hour of ``moment`` in Warsaw, as the counts are kept. */
 export function warsawSlot(moment: Date): { day: DayType; hour: number } {
-  const { weekday, hour } = warsawParts(moment);
-  const day: DayType = weekday === "Sat" ? "saturday" : weekday === "Sun" ? "sunday" : "weekday";
+  const { year, month, day: date, weekday, hour } = warsawParts(moment);
+  const day: DayType = weekday === "Sun" || isPublicHoliday(year, month, date) ? "sunday" : weekday === "Sat" ? "saturday" : "weekday";
   return { day, hour };
 }
 

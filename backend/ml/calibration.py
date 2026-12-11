@@ -77,14 +77,3 @@ def interval_report(
         by_hour[f"{int(hour):02d}:00"] = _bin(boot, samples, lower, upper, hours == hour)
     overall = _bin(boot, samples, lower, upper, everything)
     return {"nominal": nominal, **overall, "by_horizon": by_horizon, "by_hour": by_hour}
-
-
-def worst_gap(report: dict) -> float:
-    """Largest distance between a trusted bin's coverage and the nominal level."""
-    gaps = [
-        abs(row["coverage"].value - report["nominal"])
-        for part in ("by_horizon", "by_hour")
-        for row in report[part].values()
-        if row["enough_data"]
-    ]
-    return max(gaps, default=0.0)

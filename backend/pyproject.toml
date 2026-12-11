@@ -20,6 +20,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0,<9.0", "ruff>=0.9,<1.0"]
+# Training and the ML tests only; the API evaluates the model file in pure Python.
+ml = ["numpy>=2.0,<3.0", "lightgbm>=4.5,<5.0"]
 
 [tool.setuptools.packages.find]
 include = ["app*", "ml*"]

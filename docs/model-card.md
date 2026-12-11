@@ -14,7 +14,7 @@ The vehicle view shows the same reason as one quiet line under the next stops, n
 
 LightGBM quantile regression (median, 10% and 90% quantiles of the delay change; 400 trees each, 15 leaves), exported to a JSON file of flat tree arrays and evaluated by about 200 lines of pure Python (`backend/app/ml/ensemble.py`), so the server needs no extra dependency (no scikit-learn, no LightGBM, no NumPy). The interval is calibrated by split conformal prediction on a separate later window (this time no shift was needed: the raw quantile heads already held 80.6% there). Version `20261106-68efec08`, file `backend/models/delay_model.json` (about 1.7 MB).
 
-The tree count is capped (`--max-rounds 400`): the server walks every tree for each prediction and for its reasons, and 800 trees per head doubled the time of an explained prediction on the server (675 ms against 307 ms) for 0.4 s of MAE.
+The tree count is capped (`--max-rounds 400`): the server walks every tree for each prediction and for its reasons, and 800 trees per head doubled the time of an explained prediction on the server (675 ms against 307 ms) for 0.4 s of MAE. Early stopping never fired in this run: all three heads reached the cap, so the cap, not the early-stopping window, set the model's size.
 
 ## Where the model answers, and why it does not flicker
 
@@ -24,7 +24,7 @@ Only where it was trained and evaluated: the vehicle's newest report is at most 
 
 Eleven service dates, Monday 2026-10-26 03:16 to Friday 2026-11-06 11:58 Warsaw time (273 hours) of the live Warsaw feed: 7,142,909 recorded stop arrivals on 280,482 trips, 343 lines and 6,835 stops. For the first time this includes a weekend: Saturday 31 October and Sunday 1 November, All Saints' Day, when traffic around the cemeteries is unlike any other day of the year.
 
-Gaps, all in the source feed rather than the collector: no vehicles on Wednesday 28 October from 04:00 to 15:00; none from Tuesday 3 November 22:00 to Thursday 5 November 08:00 (the feed answered every poll, but nothing was recorded; the collector now logs such stretches, see the README); Tuesday 27 October has far fewer arrivals from 14:00 to 16:00. Weather was not used. Arrival times are themselves interpolated between vehicle reports 20 to 30 s apart.
+Gaps, all in the source feed rather than the collector: no vehicles on Wednesday 28 October from 04:00 to 15:00; none from Tuesday 3 November 22:00 to Thursday 5 November 08:00, so Wednesday 4 November is missing entirely (the feed answered every poll but carried no vehicles; the collector now logs such stretches, see [operations.md](operations.md#collector)); Tuesday 27 October has far fewer arrivals from 14:00 to 16:00. Weather was not used. Arrival times are themselves interpolated between vehicle reports 20 to 30 s apart.
 
 ## Samples and split
 
@@ -33,9 +33,9 @@ Predictions are simulated at moments spread over each trip's life, one per eight
 | window | Warsaw time | samples | used for |
 | --- | --- | --- | --- |
 | train | Mon 26 Oct 03:16 to Tue 3 Nov 00:00 | 5,013,843 | fitting the trees (includes the weekend and All Saints' Day) |
-| early stop | Tue 3 Nov | 707,612 | choosing when to stop adding trees |
+| early stop | Tue 3 Nov | 707,612 | early stopping (it never fired: every head ran the 400-round cap) and the ridge penalty |
 | calibration | Tue 3 Nov 23:00 to Thu 5 Nov 13:00 (only Thursday morning has data) | 170,772 | interval width and the choice of the best baseline |
-| test | Thu 5 Nov 13:00 to Fri 6 Nov 11:58 | 741,461 | every number below |
+| test | Thu 5 Nov 13:00 to Fri 6 Nov 11:58 (23 hours) | 741,461 | every number below |
 
 Features use only arrivals known at the prediction moment (unit-tested by changing everything that happens later), and the live code computes the inputs with the same functions as training (tested for equality against the database at arbitrary moments).
 
@@ -56,7 +56,7 @@ MAE and RMSE in seconds; intervals come from a bootstrap that resamples clusters
 | **gradient-boosted trees (median)** | **59.6 (58.9 to 60.3)** | **102.6** | -14.4 | **20.5** | **36.9** | **60.1** | **93.2** |
 | ridge regression (same features) | 66.4 (65.7 to 67.3) | 108.3 | -2.0 | 32.7 | 44.3 | 65.3 | 100.1 |
 
-- The model's MAE is **11.9% lower** than the best baseline, chosen on the calibration window (bootstrap interval 11.6% to 12.3%), and 10.3% lower than ridge on the same features. The rule for serving the model by default (at least 5% lower MAE than the best baseline, interval above zero) is in the code; it passed (`promoted: true`).
+- The model's MAE is **11.9% lower** than the best baseline, chosen on the calibration window (bootstrap interval 11.6% to 12.3%), 14.3% lower than plain persistence, which the server falls back to, and 10.3% lower than ridge on the same features. The rule for serving the model by default (at least 5% lower MAE than the best baseline, interval above zero) is in the code; it passed (`promoted: true`). Since this model was trained the rule also requires the 80% range to hold within 3 points of 80% on the test window, which it does (79.6%).
 - The 80% interval held **79.6%** of the time on the test window (79.5% to 79.8%), at every distance to the stop (79.6% to 79.8%), with a mean width of 184 s. It is still too narrow in the rush hours: 76.6% at 07:00 and 77.5% to 77.7% at 15:00 and 16:00, where vehicles end up later than the range about 15% of the time. At night it is noisier still: 70.2% at 01:00, but from only 292 predictions on 61 trips (bootstrap interval 62% to 78%).
 - The model still under-predicts delays (bias -14 s): vehicles keep getting later along a trip more than it expects.
 
@@ -137,7 +137,7 @@ Read the partial dependence with care: the strongest features are correlated (st
 
 ## Retraining
 
-Everything below runs on the maintainer's machine; the server only reads the resulting file. Training needs numpy, scipy and lightgbm, installed by hand outside the project (`pip install numpy scipy lightgbm`; these wheels bundle LGPL/GPL runtime libraries, which is why they are deliberately not project dependencies, and `make ml-train` says so if they are missing).
+Everything below runs on the maintainer's machine; the server only reads the resulting file. Training needs the optional `ml` extra (numpy and LightGBM, which pulls in scipy): `cd backend && uv sync --frozen --extra dev --extra ml`. The server image does not install it; the licences of the bundled runtime libraries are in `3rdparty_licenses.md`.
 
 ```bash
 REROUTE_SSH="ssh -p 8022 user@server" OBSERVATION_DAYS=30 make ml-pull   # CSV travels gzipped

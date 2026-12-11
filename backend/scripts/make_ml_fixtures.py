@@ -1,4 +1,4 @@
-"""Regenerate the committed ML test fixtures (needs numpy, scipy and lightgbm, installed by hand).
+"""Regenerate the committed ML test fixtures (needs the ml extra: uv sync --extra ml).
 
     cd backend && python scripts/make_ml_fixtures.py
 

@@ -255,12 +255,9 @@ def _predict(
         Target(
             trip_id=c.trip_id,
             line=lines.get(c.route_id, c.route_id),
-            route_id=c.route_id,
             stop_id=c.stop_id,
             stop_seq=c.position + 1,
             scheduled_at=c.scheduled_at,
-            service_date=c.service_date,
-            vehicle_id=c.vehicle.vehicle_id if c.vehicle else None,
             current_delay_s=c.vehicle.delay_s if c.vehicle and c.vehicle.has_delay else None,
             next_stop_seq=c.vehicle.next_stop_seq if c.vehicle else None,
             vehicle_age_s=_age(c.vehicle, now),
@@ -271,7 +268,6 @@ def _predict(
         db,
         targets,
         now,
-        with_history=predictor.kind != "baseline",
         with_model_inputs=predictor.kind == "model",
     )
     for candidate, prediction in zip(

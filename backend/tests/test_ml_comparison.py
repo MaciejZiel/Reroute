@@ -86,7 +86,7 @@ def test_hours_are_local_warsaw_time_of_the_moment_of_prediction() -> None:
     assert calibration.local_hours(np.array([summer, winter])).tolist() == [22, 21]
 
 
-def test_a_bin_with_few_predictions_is_marked_and_ignored_by_the_worst_gap(parts) -> None:
+def test_a_bin_with_few_predictions_is_marked_as_not_enough_data(parts) -> None:
     test = parts["test"]
     hours = calibration.local_hours(test.t0)
     y = test.y_delay
@@ -104,7 +104,6 @@ def test_a_bin_with_few_predictions_is_marked_and_ignored_by_the_worst_gap(parts
     )
     row = report_["by_hour"][f"{first:02d}:00"]
     assert row["n"] == 5 and not row["enough_data"]
-    assert calibration.worst_gap(report_) < 0.25  # the 5 useless predictions do not count
 
 
 def test_evaluate_scores_the_ridge_model_through_the_same_path(parts) -> None:
@@ -318,3 +317,69 @@ def test_a_bin_needs_enough_trips_as_well_as_enough_predictions(parts, monkeypat
     monkeypatch.setattr(calibration, "MIN_TRIPS", max(trips) + 1)
     none = calibration.interval_report(test, y - 5, y + 5, 0.8, evaluate.horizon_masks(test))
     assert not any(row["enough_data"] for row in none["by_hour"].values())
+
+
+def test_the_persistence_baseline_answers_what_the_server_baseline_answers(parts) -> None:
+    from datetime import UTC, datetime
+
+    from app.features import FeatureRow
+    from app.predict import BaselinePredictor
+    from ml import baselines
+
+    test = parts["test"]
+    delays = test.base_delay + 0.6  # fractions of a second are cut like the server cuts them
+    shifted = dataset.Samples(**{**test.__dict__, "X": test.X.copy()})
+    shifted.X[:, dataset.FEATURE_NAMES.index("vehicle_delay_s")] = delays
+    rows = [FeatureRow("t", "9", "s", 1, datetime.now(UTC), 0, int(delay)) for delay in delays]
+    served = [p.predicted_delay_s for p in BaselinePredictor().predict(rows)]
+    assert np.array_equal(baselines.persistence(shifted), np.array(served, dtype=float))
+
+
+def _perfect_median(miss_every: int | None):
+    """The arrival itself as the median; the interval misses one arrival in ``miss_every``."""
+
+    def predict(samples: dataset.Samples):
+        y = samples.y_delay
+        lower, upper = y - 30, y + 30
+        if miss_every:
+            lower = lower.copy()
+            lower[::miss_every] = y[::miss_every] + 1
+        return y, lower, upper
+
+    return predict
+
+
+def test_a_model_is_promoted_only_if_its_interval_holds_on_the_test_fold(parts) -> None:
+    def run(miss_every: int | None) -> dict:
+        return evaluate.evaluate_predictions(
+            _perfect_median(miss_every),
+            0.0,
+            parts["train"],
+            parts["calibration"],
+            parts["test"],
+            0.8,
+        )
+
+    calibrated = run(5)  # holds 80% of the arrivals
+    assert calibrated["gain_vs_best_baseline"].value > 0.5
+    assert calibrated["promoted"] is True
+    too_wide = run(None)  # holds all of them: the promised 80% means nothing
+    assert too_wide["promoted"] is False
+    too_narrow = run(2)  # holds half
+    assert too_narrow["promoted"] is False
+    assert "within 3 percentage points" in too_narrow["rule"]
+
+
+def test_the_interval_is_judged_on_the_test_fold_not_where_it_was_calibrated(parts) -> None:
+    # Right on the calibration fold (where the conformal shift makes it right), too narrow on
+    # the test fold: the model must not be promoted.
+    holds, misses_half = _perfect_median(5), _perfect_median(2)
+
+    def predict(samples: dataset.Samples):
+        return (misses_half if samples is parts["test"] else holds)(samples)
+
+    report = evaluate.evaluate_predictions(
+        predict, 0.0, parts["train"], parts["calibration"], parts["test"], 0.8
+    )
+    assert abs(report["calibration_window"]["coverage"].value - 0.8) < 0.03
+    assert report["promoted"] is False

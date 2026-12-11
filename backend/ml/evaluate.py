@@ -28,6 +28,10 @@ HORIZONS = (
     (600, 1e9, "10 min or more"),
 )
 MIN_RELATIVE_GAIN = 0.05  # fixed before looking at held-out results
+# The interval must hold its nominal share of the test fold to within this (added after the
+# 2026-11-06 model was trained; that model's 79.6% passes it). Not the calibration fold: the
+# conformal shift is fitted there, so coverage on it is at least nominal by construction.
+MAX_COVERAGE_GAP = 0.03
 RUN = FEATURE_NAMES.index("sched_run_s")
 
 
@@ -124,7 +128,12 @@ def evaluate_predictions(
     inside = ((test.y_delay >= lower) & (test.y_delay <= upper)).astype(float)
     n_low, n_high = NaiveInterval(train, nominal).predict(test)
     naive_inside = ((test.y_delay >= n_low) & (test.y_delay <= n_high)).astype(float)
-    promoted = gain.value >= MIN_RELATIVE_GAIN and gain.low > 0
+    tuned = calibration.interval_report(
+        calibration_fold, *predict(calibration_fold)[1:], nominal, horizon_masks(calibration_fold)
+    )
+    held_out = calibration.interval_report(test, lower, upper, nominal, horizon_masks(test))
+    holds = bool(held_out["n"]) and abs(held_out["coverage"].value - nominal) <= MAX_COVERAGE_GAP
+    promoted = gain.value >= MIN_RELATIVE_GAIN and gain.low > 0 and holds
     return {
         "scores": scores,
         "validation_mae": val_mae,
@@ -138,20 +147,14 @@ def evaluate_predictions(
             "naive_mean_width_s": float((n_high - n_low).mean()),
             "conformal_shift_s": shift_s,
         },
-        "calibration": calibration.interval_report(
-            test, lower, upper, nominal, horizon_masks(test)
-        ),
-        "calibration_window": calibration.interval_report(
-            calibration_fold,
-            *predict(calibration_fold)[1:],
-            nominal,
-            horizon_masks(calibration_fold),
-        ),
+        "calibration": held_out,
+        "calibration_window": tuned,
         "gain_vs_ridge": ridge_gain,
         "promoted": bool(promoted),
         "rule": (
             f"serve the model by default only if its MAE is at least {MIN_RELATIVE_GAIN:.0%} "
-            "below the best baseline's on the test fold and the 95% cluster-bootstrap interval of "
-            "that gain stays above zero"
+            "below the best baseline's on the test fold, the 95% cluster-bootstrap interval of "
+            f"that gain stays above zero and its {nominal:.0%} interval holds within "
+            f"{MAX_COVERAGE_GAP * 100:.0f} percentage points of {nominal:.0%} on the test fold"
         ),
     }

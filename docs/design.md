@@ -176,26 +176,25 @@ Operations:
 
 Two modules with stable contracts; the model itself comes later.
 
-`app/features.py` (pure, unit-tested, SQL separated from math):
+`app/features.py` builds one row per (trip, upcoming stop). This is what a predictor receives,
+including one plugged in with `PREDICTOR=package.module:ClassName`:
 
 ```python
 @dataclass(frozen=True)
 class FeatureRow:
-    trip_id: str; stop_sequence: int; stop_id: str; route_id: str
+    trip_id: str; line: str; stop_id: str; stop_seq: int
     scheduled_at: datetime
+    stops_remaining: int               # stops between the vehicle and this one
     current_delay_s: int | None        # latest observation of this trip
-    delay_trend_s_per_min: float | None  # slope over the last 10 min
-    previous_stop_delay_s: int | None  # last completed stop event of the trip
-    stops_remaining: int
-    scheduled_headway_s: int | None
-    hour_local: int; weekday: int; is_holiday: bool
-    route_mean_delay_s_15m: float | None
-    active_alerts: int
+    model_inputs: dict[str, float] | None = None  # the trained model's inputs, by name
+    model_pause: str | None = None     # why model_inputs is None while a model is served
 ```
 
-plus `python -m app.features export --from D --to D --out file.jsonl` producing training rows
-(features at time t, target = `delay_s` of the arrival event) from `stop_arrival_events` and
-`vehicle_observations`, using only data available before t (no leakage).
+`model_inputs` come from recorded arrivals through `app/ml/featurize.py`, the code that also
+builds the training samples in `backend/ml`, using only data available at the prediction moment
+(no leakage). The earlier per-request columns (trend, previous stop delay, line mean delay,
+active alerts, hour and weekday) and the JSON-lines training export were removed: no predictor
+read them, and the model is trained from `stop_arrival_events` directly.
 
 `app/predict.py`:
 
@@ -212,7 +211,7 @@ at startup. Without it `get_predictor()` looks for the model file (`DELAY_MODEL_
 the model beat the baselines on held-out future data; `PREDICTOR=model` forces it. `FeatureRow`
 carries `model_inputs`, computed from recorded arrivals by `app/ml/featurize.py`, the same code
 that builds the training samples in `backend/ml`. The model, its evaluation and its limits are
-described in the README (Delay model).
+described in the [model card](model-card.md).
 
 Endpoint contract (stub now, final shape):
 
